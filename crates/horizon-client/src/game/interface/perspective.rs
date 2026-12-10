@@ -801,9 +801,13 @@ impl Game<'_> {
         }
     }
     /// `LevelExtractor`'s skip of the camera entity: the player's own body
-    /// is drawn unless the camera is in first person, or while it sleeps.
+    /// is drawn unless the camera is in first person and no mod detached it
+    /// (`camera_detached`), or while it sleeps.
     pub(super) fn own_body_in_view(&self) -> bool {
-        !self.camera_type.is_first_person() || self.sleeping.is_some() || self.studio.flying()
+        !self.camera_type.is_first_person()
+            || self.mod_detached_camera()
+            || self.sleeping.is_some()
+            || self.studio.flying()
     }
     /// Whether the player's own model shows in the world view (its body or,
     /// while invisible, only its armour and held items).

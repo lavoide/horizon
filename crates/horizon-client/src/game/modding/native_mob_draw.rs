@@ -55,6 +55,8 @@ struct EntityFrame {
     listened: MobRenderHooks,
     equipment: bool,
     canceled: FxHashSet<u32>,
+    /// A mod answered `camera_detached` with true for this frame in first person.
+    detached: bool,
 }
 
 thread_local! {
@@ -76,6 +78,7 @@ pub(in crate::game) fn begin_entity_frame() {
         frame.listened = hooks;
         frame.equipment = equipment;
         frame.canceled.clear();
+        frame.detached = false;
     });
 }
 
@@ -166,6 +169,24 @@ pub(super) fn mob_pose(at: DVec3, body_yaw: f32) -> Mat4 {
 }
 
 impl Game<'_> {
+    /// `camera_detached` for this frame, asked once as its entity pass begins (after
+    /// `begin_entity_frame`): only a first-person camera can be detached by a mod.
+    pub(in crate::game) fn ask_camera_detached(&self) {
+        if !self.camera_type.is_first_person()
+            || !mod_api::__private::listened(HookId::CameraDetached)
+        {
+            return;
+        }
+        let mut detached = false;
+        self.native_camera_detached(&mut detached);
+        FRAME.with_borrow_mut(|frame| frame.detached = detached);
+    }
+    /// Whether a mod made this frame's first-person camera count as detached
+    /// (`camera_detached`): the entity pass draws the camera entity as in third person.
+    pub(in crate::game) fn mod_detached_camera(&self) -> bool {
+        FRAME.with_borrow(|frame| frame.detached)
+    }
+
     /// Ask before the local player's span is classified as world-visible or shadow-only.
     pub(super) fn first_person_body(&self, partial: f32) -> Option<FirstPersonBody> {
         if self.own_body_in_view()

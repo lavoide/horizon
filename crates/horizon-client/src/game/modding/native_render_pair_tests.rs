@@ -311,6 +311,69 @@ fn first_person_listener_admits_offsets_and_filters_the_local_world_model() {
     });
 }
 
+struct DetachedProbe(Arc<Mutex<(bool, u32)>>);
+
+#[mod_api::__subscriptions]
+impl Hooks for DetachedProbe {
+    fn camera_detached(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::CameraDetachedEvent,
+    ) {
+        let mut probe = self.0.lock().unwrap();
+        probe.1 += 1;
+        if probe.0 {
+            event.detached = true;
+        }
+    }
+}
+
+/// A mod that answers `camera_detached` with true has the local player's body drawn in first
+/// person as in third person (`Camera.isDetached`, #21398); without the answer first person
+/// draws none, and the hook is asked once a frame.
+#[test]
+#[ignore = "daily"]
+fn a_detached_first_person_camera_draws_the_local_body() {
+    use horizon_client::camera::CameraType;
+
+    let answer = Arc::new(Mutex::new((false, 0)));
+    let mods = vec![mod_api::ModEntry::new(
+        "detached",
+        Box::new(DetachedProbe(answer.clone())),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        super::native_entity_refs::tests::with_client_game(|game| {
+            let third_person = own_player_frame(game, false);
+            assert!(!third_person.is_empty());
+            assert_eq!(answer.lock().unwrap().1, 0, "not asked in third person");
+            let draw = |game: &mut Game<'_>| {
+                game.prepare_entity_culling(glam::DVec3::ZERO);
+                let mut out = Vec::new();
+                let body = game.first_person_body(1.0);
+                game.player_model_geometry(CAMERA, 1.0, body.as_ref(), &mut out);
+                out
+            };
+            game.camera_type = CameraType::FirstPerson;
+            assert!(draw(game).is_empty(), "first person draws no body");
+            assert_eq!(answer.lock().unwrap().1, 1, "asked once a frame");
+            answer.lock().unwrap().0 = true;
+            let detached = draw(game);
+            assert!(game.own_body_in_view());
+            assert!(
+                third_person
+                    .iter()
+                    .map(|v| v.pos)
+                    .eq(detached.iter().map(|v| v.pos)),
+                "drawn as in third person"
+            );
+            answer.lock().unwrap().0 = false;
+            assert!(draw(game).is_empty(), "the next frame asks again");
+            assert!(!game.own_body_in_view());
+        });
+    });
+}
+
 #[test]
 #[ignore = "daily"]
 fn the_player_pair_wraps_the_living_pair() {

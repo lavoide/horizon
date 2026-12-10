@@ -80,6 +80,13 @@ world, its culling, the billboards facing the camera and `Camera.view` follow it
 first-person hand and the HUD stay level. It is a hook of its own rather than a field of
 `CameraPoseEvent` so that wasm mods built before it keep loading.
 
+`camera_detached` is vanilla's `Camera.isDetached`, which first-person body mods override with a
+mixin. It is asked once a frame, before the entity pass, and only in first person: answer `true`
+and the camera entity is drawn as in third person (the local player's body, or the mob a server
+put the camera on). Third person is always detached, and a `false` answer there changes nothing.
+Only drawing follows it: the camera's position, the first-person hand, aiming and `camera_type()`
+stay as they are, so a mod that shows the body usually moves the camera with `camera_pose` too.
+
 ## Hurt feedback
 
 Use `hurt_camera` to change vanilla's camera reaction itself. Multiply the event's `strength` to scale

@@ -53,6 +53,7 @@ impl Game<'_> {
         self.native_shaders.ray_runs.get_mut().clear();
         // The mods' render hooks: whether any listens this frame, and no entity canceled yet.
         super::native_mob_draw::begin_entity_frame();
+        self.ask_camera_detached();
         self.occlusion
             .prepare_shadow_casters(self.renderer.as_ref(), self.pack_ids.is_some());
     }
